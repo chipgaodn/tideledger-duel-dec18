@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tideledger Duel — outwit the Drowned Banker</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { height: 100%; overflow: hidden; background: #04121e; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif; color: #eaf6ff;
+    background:
+      radial-gradient(1100px 520px at 50% -12%, #1d6f8e 0%, transparent 60%),
+      radial-gradient(900px 600px at 88% 112%, #123a5e 0%, transparent 55%),
+      linear-gradient(180deg, #07273d 0%, #041a2c 46%, #02101c 100%);
+  }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; transform-origin: top center; }
+  .bubbles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .bubbles i {
+    position: absolute; border-radius: 50%; border: 1.5px solid rgba(160,225,255,.35);
+    background: radial-gradient(circle at 32% 30%, rgba(255,255,255,.5), transparent 55%);
+    animation: rise linear infinite;
+  }
+  @keyframes rise { from { transform: translateY(30px); } to { transform: translateY(-760px); } }
+  .rays {
+    position: absolute; inset: 0; pointer-events: none; opacity: .16;
+    background: repeating-linear-gradient(102deg, transparent 0 90px, rgba(150,220,255,.55) 90px 118px, transparent 118px 230px);
+    mask-image: linear-gradient(180deg, #000 0%, transparent 62%);
+  }
+
+  /* ---------- top / bottom keeper bars ---------- */
+  .keeper {
+    position: absolute; left: 18px; right: 18px; height: 74px; z-index: 5;
+    display: flex; align-items: center; gap: 16px;
+  }
+  #foeBar { top: 10px; }
+  #youBar { bottom: 8px; }
+  .portrait {
+    width: 66px; height: 66px; border-radius: 50%; flex: none; position: relative;
+    display: grid; place-items: center; font-size: 34px;
+    border: 3px solid #d9b45c; box-shadow: 0 4px 18px rgba(0,0,0,.55), inset 0 0 18px rgba(0,0,0,.45);
+  }
+  .portrait.foe { background: radial-gradient(circle at 38% 30%, #4a3a7a, #17102e 72%); cursor: pointer; }
+  .portrait.you { background: radial-gradient(circle at 38% 30%, #1f8a70, #07332b 72%); }
+  .portrait.targetable { outline: 4px solid #ff5d5d; outline-offset: 3px; animation: pulse .7s ease-in-out infinite alternate; }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+  .keeperName { font-size: 23px; letter-spacing: .04em; text-shadow: 0 2px 8px #000; white-space: nowrap; }
+  .keeperName small { display: block; font-size: 13px; color: #a8d4ea; letter-spacing: .14em; text-transform: uppercase; }
+  .life {
+    display: flex; align-items: center; gap: 7px; font-size: 34px; font-weight: bold;
+    background: rgba(2,16,28,.72); border: 2px solid rgba(217,180,92,.75); border-radius: 16px;
+    padding: 3px 16px 5px; text-shadow: 0 2px 6px #000; white-space: nowrap;
+  }
+  .life .heart { color: #ff5d73; font-size: 30px; }
+  .life.low { color: #ffb3ab; border-color: #ff5d5d; }
+  .shells { display: flex; gap: 3px; align-items: center; background: rgba(2,16,28,.6); padding: 8px 12px; border-radius: 14px; border: 1.5px solid rgba(140,210,240,.4); }
+  .shells b { font-size: 19px; margin-right: 5px; color: #ffe9a8; }
+  .shellPip { width: 17px; height: 17px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg);
+    background: radial-gradient(circle at 36% 32%, #fff3cf, #e8b64c 62%, #9a6d14); border: 1px solid #6d4c08; }
+  .shellPip.spent { background: rgba(120,150,170,.25); border-color: rgba(140,180,205,.35); }
+  .deckInfo { font-size: 15px; color: #bfe3f5; background: rgba(2,16,28,.55); padding: 7px 12px; border-radius: 12px; white-space: nowrap; }
+  .spacer { flex: 1; }
+
+  /* opponent hand: fanned card backs */
+  #foeHand { display: flex; align-items: center; }
+  .cardBack {
+    width: 52px; height: 72px; border-radius: 8px; margin-left: -16px; flex: none;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(255,217,120,.9) 0 7px, transparent 8px),
+      repeating-radial-gradient(circle at 50% 42%, transparent 0 9px, rgba(120,200,240,.35) 9px 11px),
+      linear-gradient(160deg, #14425f, #071c2e);
+    border: 2.5px solid #d9b45c; box-shadow: 0 5px 12px rgba(0,0,0,.55);
+    transform: rotate(var(--tilt, 0deg)) translateY(var(--lift, 0px));
+  }
+  .cardBack:first-child { margin-left: 0; }
+  #foeHandLabel { font-size: 14px; color: #cfeaf8; margin-right: 10px; text-align: right; line-height: 1.25; }
+
+  /* ---------- lanes ---------- */
+  .lanes { position: absolute; left: 0; right: 0; display: flex; justify-content: center; gap: 44px; z-index: 3; }
+  #foeLanes { top: 88px; }
+  #youLanes { top: 286px; }
+  .lane {
+    width: 192px; height: 168px; border-radius: 20px; position: relative;
+    background: linear-gradient(180deg, rgba(38,110,140,.30), rgba(6,34,52,.55));
+    border: 2px dashed rgba(150,215,245,.34);
+    display: grid; place-items: center;
+  }
+  .lane::after {
+    content: attr(data-label); position: absolute; bottom: 7px; left: 0; right: 0; text-align: center;
+    font-size: 12.5px; letter-spacing: .22em; color: rgba(190,228,248,.62); text-transform: uppercase;
+  }
+  .lane.open { border-color: rgba(255,217,120,.95); background: linear-gradient(180deg, rgba(120,95,25,.4), rgba(40,34,8,.5)); cursor: pointer; box-shadow: 0 0 26px rgba(255,201,77,.45), inset 0 0 30px rgba(255,201,77,.22); animation: laneGlow .8s ease-in-out infinite alternate; }
+  @keyframes laneGlow { from { box-shadow: 0 0 14px rgba(255,201,77,.3), inset 0 0 18px rgba(255,201,77,.14); } to { box-shadow: 0 0 34px rgba(255,201,77,.6), inset 0 0 38px rgba(255,201,77,.3); } }
+  .lane.open:hover { transform: scale(1.025); }
+  .lane:has(.card)::after { display: none; }
+  .lane.targetable { border-color: #ff5d5d; cursor: pointer; }
+  #tideLine {
+    position: absolute; top: 260px; left: 60px; right: 60px; height: 22px; z-index: 2;
+    display: flex; align-items: center; gap: 14px; color: #9fd8f2; font-size: 14.5px; letter-spacing: .1em;
+  }
+  #tideLine::before, #tideLine::after {
+    content: ''; flex: 1; height: 3px; border-radius: 3px;
+    background: repeating-linear-gradient(90deg, rgba(120,210,245,.75) 0 16px, transparent 16px 28px);
+  }
+  #logLine { display: none; max-width: 760px; text-align: center; color: #dff3ff; text-shadow: 0 1px 5px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- cards ---------- */
+  .card {
+    width: 166px; height: 160px; border-radius: 15px; position: relative; flex: none;
+    padding: 8px 10px; color: #10222e; overflow: hidden;
+    background: linear-gradient(168deg, #fdf6df 0%, #f3e3b8 58%, #e2c98d 100%);
+    border: 3px solid var(--deep); box-shadow: 0 9px 22px rgba(0,0,0,.55), inset 0 0 0 2px rgba(255,255,255,.5);
+    transition: transform .16s ease, box-shadow .16s ease;
+  }
+  .card .art {
+    height: 56px; border-radius: 10px; margin: 3px 0 5px; position: relative; overflow: hidden;
+    background:
+      radial-gradient(90px 46px at 78% 8%, rgba(255,255,255,.75), transparent 60%),
+      linear-gradient(180deg, var(--color), var(--deep));
+    border: 2px solid rgba(10,30,45,.45);
+  }
+  .card .art svg { position: absolute; inset: 2px 8px; width: calc(100% - 16px); height: calc(100% - 4px); }
+  .card .art path { fill: rgba(4,26,40,.78); stroke: rgba(255,255,255,.85); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .card .art .bub { position: absolute; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.65); }
+  .cardName { font-size: 16px; font-weight: bold; line-height: 1.05; min-height: 17px; padding-right: 34px; }
+  .cardText { font-size: 12.5px; line-height: 1.18; color: #33505f; min-height: 29px; }
+  .cost {
+    position: absolute; top: 6px; right: 7px; width: 35px; height: 35px; border-radius: 50%;
+    display: grid; place-items: center; font-size: 21px; font-weight: bold; color: #4a3203; z-index: 2;
+    background: radial-gradient(circle at 36% 30%, #fff6d8, #f0bd4e 64%, #a97a16);
+    border: 2.5px solid #6d4c08; box-shadow: 0 3px 7px rgba(0,0,0,.4);
+  }
+  .familyTag {
+    position: absolute; left: 7px; bottom: 8px; font-size: 11px; font-weight: bold; letter-spacing: .06em;
+    color: #fff; background: var(--deep); border-radius: 20px; padding: 2.5px 8px 3.5px;
+  }
+  .stats { position: absolute; right: 7px; bottom: 6px; display: flex; gap: 5px; }
+  .stat {
+    min-width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center;
+    font-size: 20px; font-weight: bold; color: #fff; text-shadow: 0 1.5px 3px rgba(0,0,0,.55);
+    border: 2px solid rgba(0,0,0,.35); box-shadow: 0 3px 7px rgba(0,0,0,.35);
+  }
+  .stat.atk { background: linear-gradient(180deg, #f0832f, #b44d08); }
+  .stat.hp { background: linear-gradient(180deg, #e5484d, #9c1f28); }
+  .stat.hp.hurt { background: linear-gradient(180deg, #8e2430, #5d0f18); color: #ffd9d4; }
+  .card.foeCard { background: linear-gradient(168deg, #efe7ff 0%, #d9cbf5 58%, #b7a3dd 100%); }
+  .card.ready { box-shadow: 0 0 0 3.5px #ffd94d, 0 12px 26px rgba(0,0,0,.6); cursor: pointer; }
+  .card.ready:hover { transform: translateY(-6px) scale(1.03); }
+  .card.attacking { box-shadow: 0 0 0 4.5px #ff5d5d, 0 12px 26px rgba(0,0,0,.6); transform: translateY(-8px) scale(1.045); }
+  .card.sleeping { filter: saturate(.55) brightness(.86); }
+  .card .zzz { position: absolute; top: 40px; right: 12px; font-size: 19px; color: #dceeff; text-shadow: 0 1px 4px #123; font-style: italic; }
+  .card .guardBadge {
+    position: absolute; top: 44px; left: 7px; z-index: 2; font-size: 11.5px; font-weight: bold; letter-spacing: .08em;
+    background: #23405a; color: #bfe3ff; border: 1.5px solid #9fd8f2; border-radius: 6px; padding: 2px 7px;
+  }
+  .floatNum {
+    position: absolute; z-index: 9; font-size: 40px; font-weight: bold; color: #ff6b5e;
+    text-shadow: 0 2px 0 #5d0f18, 0 4px 14px rgba(0,0,0,.7); pointer-events: none;
+    animation: floatUp 1.05s ease-out forwards;
+  }
+  @keyframes floatUp { 0% { opacity: 0; transform: translateY(12px) scale(.7); } 18% { opacity: 1; transform: translateY(0) scale(1.15); } 100% { opacity: 0; transform: translateY(-58px) scale(1); } }
+  .shake { animation: shake .38s ease; }
+  @keyframes shake { 20% { transform: translateX(-7px) rotate(-1.2deg); } 45% { transform: translateX(6px) rotate(1deg); } 70% { transform: translateX(-4px); } }
+
+  /* ---------- player hand ---------- */
+  #hand {
+    position: absolute; bottom: 82px; left: 0; right: 0; z-index: 6;
+    display: flex; justify-content: center; align-items: flex-end; pointer-events: none;
+  }
+  #hand .card { width: 154px; height: 178px; margin: 0 3px; pointer-events: auto; transform: rotate(var(--tilt)) translateY(var(--lift)); transform-origin: 50% 120%; }
+  #hand .card .art { height: 58px; }
+  #hand .card.playable { cursor: pointer; }
+  #hand .card.playable:hover, #hand .card.selected { transform: rotate(0deg) translateY(-20px) scale(1.06); z-index: 8; box-shadow: 0 0 0 3.5px #ffd94d, 0 18px 34px rgba(0,0,0,.65); }
+  #hand .card.unaffordable { filter: saturate(.45) brightness(.78); }
+  #hand .keyHint {
+    position: absolute; top: -13px; left: -9px; z-index: 3; width: 26px; height: 26px; border-radius: 8px;
+    display: grid; place-items: center; font: bold 15px Georgia, serif; color: #ffe9a8;
+    background: #123a52; border: 2px solid #d9b45c;
+  }
+
+  /* ---------- buttons & hint ---------- */
+  .btn {
+    font-family: Georgia, serif; font-size: 20px; white-space: nowrap; font-weight: bold; letter-spacing: .05em;
+    color: #2c1e02; background: linear-gradient(180deg, #ffe08a, #e8b64c);
+    border: 2.5px solid #8a6410; border-radius: 14px; padding: 11px 26px; cursor: pointer;
+    box-shadow: 0 6px 16px rgba(0,0,0,.5), inset 0 1px 0 #fff8dd;
+  }
+  .btn:hover { filter: brightness(1.07); transform: translateY(-1.5px); }
+  .btn:disabled { filter: saturate(.3) brightness(.75); cursor: default; transform: none; }
+  .btn.ghost { background: rgba(10,42,62,.8); color: #cfeaf8; border-color: rgba(150,215,245,.6); font-size: 15.5px; padding: 10px 15px; white-space: nowrap; }
+  #hint {
+    position: absolute; top: 250px; left: 50%; transform: translateX(-50%); z-index: 8;
+    background: rgba(3,22,36,.86); border: 1.5px solid rgba(255,217,120,.8); color: #ffeec0;
+    font-size: 17.5px; padding: 7px 20px; border-radius: 22px; white-space: nowrap; pointer-events: none;
+    box-shadow: 0 6px 18px rgba(0,0,0,.5);
+  }
+  #roundBadge {
+    position: absolute; top: 252px; left: 26px; z-index: 4; text-align: left;
+    font-size: 12px; letter-spacing: .26em; color: rgba(190,228,248,.8); text-transform: uppercase;
+    background: rgba(3,22,36,.7); border: 1.5px solid rgba(150,215,245,.4); border-radius: 12px; padding: 5px 13px;
+  }
+  #roundBadge b { display: block; font-size: 19px; letter-spacing: .1em; color: #ffe9a8; }
+
+  /* ---------- overlays: title / win / loss ---------- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 20; display: none; place-items: center; text-align: center;
+    background: radial-gradient(760px 460px at 50% 42%, rgba(16,80,110,.55), rgba(2,12,22,.88) 78%);
+  }
+  .overlay.show { display: grid; }
+  .overlay h1 {
+    font-size: 74px; letter-spacing: .045em; line-height: .98; color: #ffe9a8;
+    text-shadow: 0 3px 0 #8a6410, 0 8px 30px rgba(0,0,0,.75), 0 0 64px rgba(255,201,77,.35);
+  }
+  .overlay h1 .duel { color: #7fe3ff; text-shadow: 0 3px 0 #0b5e7a, 0 8px 30px rgba(0,0,0,.75), 0 0 64px rgba(46,196,230,.4); }
+  .tagline { font-size: 22px; font-style: italic; color: #cfeaf8; margin: 12px 0 4px; text-shadow: 0 2px 8px #000; }
+  .heroCards { display: flex; justify-content: center; margin: 8px 0 2px; }
+  .heroCards .card { width: 158px; height: 172px; margin: 0 -12px; }
+  .heroCards .card:nth-child(1) { transform: rotate(-8deg) translateY(12px); }
+  .heroCards .card:nth-child(2) { transform: translateY(-8px) scale(1.06); z-index: 2; }
+  .heroCards .card:nth-child(3) { transform: rotate(8deg) translateY(12px); }
+  .howTo {
+    display: flex; gap: 12px; justify-content: center; margin: 10px auto 14px; max-width: 1010px;
+  }
+  .howTo div {
+    background: rgba(4,30,48,.82); border: 1.5px solid rgba(150,215,245,.45); border-radius: 14px;
+    padding: 10px 16px; font-size: 15.5px; line-height: 1.35; color: #dff3ff; flex: 1;
+  }
+  .howTo b { color: #ffe9a8; display: block; font-size: 16.5px; margin-bottom: 3px; }
+  .overlay .btn { font-size: 26px; padding: 14px 44px; border-radius: 17px; }
+  .keys { margin-top: 13px; font-size: 14.5px; color: #9fd0e8; letter-spacing: .05em; }
+  .endStats { display: flex; gap: 14px; justify-content: center; margin: 18px 0 22px; }
+  .endStats div {
+    background: rgba(4,30,48,.85); border: 1.5px solid rgba(255,217,120,.55); border-radius: 14px;
+    padding: 10px 24px; font-size: 16px; color: #cfeaf8;
+  }
+  .endStats b { display: block; font-size: 34px; color: #ffe9a8; }
+  #winOverlay h1 { color: #ffe9a8; }
+  #lossOverlay { background: radial-gradient(760px 460px at 50% 42%, rgba(60,30,80,.5), rgba(6,4,18,.92) 78%); }
+  #lossOverlay h1 { color: #c9b8ff; text-shadow: 0 3px 0 #3c2470, 0 8px 30px rgba(0,0,0,.8), 0 0 64px rgba(155,123,255,.35); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="rays"></div>
+  <div class="bubbles" id="bubbles"></div>
+
+  <div id="roundBadge">Tideledger Duel<b id="roundLabel">Round 1</b></div>
+
+  <div class="keeper" id="foeBar">
+    <div class="portrait foe" id="foePortrait" title="Strike the Drowned Banker">🎩</div>
+    <div class="keeperName">The Drowned Banker<small>keeper of the sunken ledger</small></div>
+    <div class="life" id="foeLife"><span class="heart">♥</span><span>20</span></div>
+    <div class="shells" id="foeShells"></div>
+    <div class="spacer"></div>
+    <div id="foeHandLabel">Banker's hand<br><b id="foeHandCount">5</b> cards · deck <b id="foeDeck">13</b></div>
+    <div id="foeHand"></div>
+  </div>
+
+  <div id="hint">Your move</div>
+  <div class="lanes" id="foeLanes"></div>
+  <div id="tideLine"><span id="logLine">The ledger floods.</span></div>
+  <div class="lanes" id="youLanes"></div>
+  <div id="hand"></div>
+
+  <div class="keeper" id="youBar">
+    <div class="portrait you" id="youPortrait">🐚</div>
+    <div class="keeperName">You, the Reef-Keeper<small>defend the living reef</small></div>
+    <div class="life" id="youLife"><span class="heart">♥</span><span>20</span></div>
+    <div class="shells" id="youShells"></div>
+    <div class="deckInfo">Your deck <b id="youDeck">13</b> · hand <b id="youHandCount">5</b></div>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="muteBtn">Sound: on</button>
+    <button class="btn ghost" id="restartBtn">Restart (R)</button>
+    <button class="btn" id="endTurnBtn">End turn ⏎</button>
+  </div>
+
+  <div class="overlay" id="titleOverlay">
+    <div>
+      <h1>TIDELEDGER<br><span class="duel">DUEL</span></h1>
+      <p class="tagline">The Drowned Banker has come to foreclose on the reef. Pay him in teeth.</p>
+      <div class="heroCards" id="heroCards"></div>
+      <div class="howTo">
+        <div><b>🐚 Spend shells</b>Shells refill each turn and grow by 1 every round. Play creatures into the three flooded lanes.</div>
+        <div><b>≈✿◆✦ Family synergy</b>Tide, Reef, Abyss and Lantern kin boost each other — pair families on the table.</div>
+        <div><b>♥ Sink his 20 life</b>Strike the Banker or trade with his creatures. Guards must be fought first; Swift strikes at once.</div>
+      </div>
+      <button class="btn" id="playBtn">⚔&nbsp; Begin the duel</button>
+      <p class="keys">Mouse: click a card, then a lane · click a ready creature, then its target &nbsp;|&nbsp; Keys: 1–7 select · Enter confirm · Space end turn · R restart · M mute</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="winOverlay">
+    <div>
+      <h1>THE REEF<br><span class="duel">IS FREE!</span></h1>
+      <p class="tagline">The Drowned Banker's ledger dissolves into foam. Every debt, forgiven by the tide.</p>
+      <div class="endStats" id="winStats"></div>
+      <button class="btn" id="winAgainBtn">⚔&nbsp; Duel again</button>
+      <p class="keys">Press R or Enter to play again</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="lossOverlay">
+    <div>
+      <h1>FORECLOSED<br>BY THE DEEP</h1>
+      <p class="tagline">The Banker stamps your reef <i>PAID IN FULL</i> and sinks, smiling, into the dark.</p>
+      <div class="endStats" id="lossStats"></div>
+      <button class="btn" id="lossAgainBtn">⚔&nbsp; Challenge him again</button>
+      <p class="keys">Press R or Enter to play again — pair families, guard early, go face late</p>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
